@@ -1,0 +1,20 @@
+# The prose gate from deadhop/qc: scores this repository's Markdown with
+# slop-guard and fails below the minimum set in qc.toml.
+name: qc
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  prose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: deadhop/qc@v0.1.0
