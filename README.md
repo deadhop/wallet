@@ -15,6 +15,12 @@ The optional sweeper: it moves what a deadhop service received to your cold wall
 
 </div>
 
+> [!CAUTION]
+> **Alpha.** The sweeper is alpha software, a stage behind the rest of deadhop (beta). It spends
+> your coins, and there could be bugs. It has only been tested with small amounts: sweep only
+> sums you can afford to lose. Known problems are in the
+> [open issues](https://github.com/deadhop/wallet/issues); please report anything else you find.
+
 A [deadhop](https://github.com/deadhop/server) service is watch-only: it sees payments arrive
 but cannot spend them. When you let it generate your wallet, the recovery phrase sits on the
 same server, in an offline container. `deadhop-wallet` is the separate process that spends
