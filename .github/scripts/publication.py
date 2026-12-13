@@ -1,18 +1,49 @@
 """Offline publication check. Run from a checkout, or pass files/directories explicitly."""
+
 import argparse
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 # Keep real deployment identifiers outside the checkout. Never log matched text.
-PUBLIC = set("brand client-go client-py client-rs deadhop-payments-startos js lnaddr relay server site stack umbrel wallet .github".split())
-REPOSITORY = re.compile(r"(?:github\.com[/:]|githubusercontent\.com/)deadhop/([\w.-]+)|(?<![@\w/.-])deadhop/([\w-]+)(?=[#\s),`]|$)", re.I)
-LOCAL = re.compile(r"(?i)(?:/Users[/][^/\s]+/|/private[/]tmp/|\.lab\.[a-z]|\.ts\.net\b|\bhome[l]ab\b|[a-z0-9-]+\.home\.arpa\b)")
-LAN = re.compile(r"(?<![\w.])(?:10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d+\.\d+(?![\w.]|/\d)")
-CREDENTIAL = re.compile(r"\b(?:nsec1[02-9ac-hj-np-z]{50,}|[xt]prv\w{80,}|github_pat_\w{40,}|gh[pousr]_\w{32,})|-----BEGIN (?:\w+ )?PRIVATE KEY-----")
+PUBLIC = set(
+    [
+        "brand",
+        "client-go",
+        "client-py",
+        "client-rs",
+        "deadhop-payments-startos",
+        "js",
+        "lnaddr",
+        "relay",
+        "server",
+        "site",
+        "stack",
+        "umbrel",
+        "wallet",
+        ".github",
+    ]
+)
+REPOSITORY = re.compile(
+    r"(?:github\.com[/:]|githubusercontent\.com/)deadhop/([\w.-]+)"
+    r"|(?<![@\w/.-])deadhop/([\w-]+)(?=[#\s),`]|$)",
+    re.I,
+)
+LOCAL = re.compile(
+    r"(?i)(?:/Users[/][^/\s]+/|/private[/]tmp/|\.lab\.[a-z]"
+    r"|\.ts\.net\b|\bhome[l]ab\b|[a-z0-9-]+\.home\.arpa\b)"
+)
+LAN = re.compile(
+    r"(?<![\w.])(?:10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01])"
+    r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d+\.\d+(?![\w.]|/\d)"
+)
+CREDENTIAL = re.compile(
+    r"\b(?:nsec1[02-9ac-hj-np-z]{50,}|[xt]prv\w{80,}|github_pat_\w{40,}"
+    r"|gh[pousr]_\w{32,})|-----BEGIN (?:\w+ )?PRIVATE KEY-----"
+)
 IMAGES = {".png", ".webp", ".jpeg", ".jpg", ".gif", ".tif", ".tiff", ".bmp"}
 VISION = """
 import Vision
@@ -38,7 +69,8 @@ def ocr(images):
         blocks = result.stdout.split("\0")
         if result.returncode or len(blocks) != len(images) + 1:
             sys.exit("Image inspection failed. Review the images before publishing.")
-        yield from zip(images, blocks)
+        for index, path in enumerate(images):
+            yield path, blocks[index]
     else:
         if not shutil.which("tesseract"):
             sys.exit("Install tesseract-ocr to check screenshots.")
@@ -92,8 +124,10 @@ def main():
         check("prepared text", sys.stdin.read())
     if args.event:
         import json
+
         event = json.loads(args.event.read_text())
-        for item in [event.get(k) or {} for k in ("release", "pull_request", "comment", "issue")] + event.get("commits", []):
+        entries = [event.get(k) or {} for k in ("release", "pull_request", "comment", "issue")]
+        for item in entries + event.get("commits", []):
             for key in ("title", "name", "body", "message"):
                 check("event " + key, item.get(key) or "")
     files = []
@@ -112,14 +146,20 @@ def main():
             continue
         if not path.is_file():
             sys.exit("Missing input: " + str(path))
-        if (path.name == '.env' or path.name.startswith('.env.')) and path.name != '.env.example':
+        if (path.name == ".env" or path.name.startswith(".env.")) and path.name != ".env.example":
             errors.add("Environment file included in publication")
         data = path.read_bytes()
         if path.suffix.lower() in IMAGES:
             images.append(path)
         # Test-only fixtures intentionally use example addresses and keys.
-        example = ("tests" in path.parts or "testdata" in path.parts or "fixtures" in path.parts
-                   or path.name == "test-config.sh" or ".test." in path.name or path.name.endswith("_test.go"))
+        example = (
+            "tests" in path.parts
+            or "testdata" in path.parts
+            or "fixtures" in path.parts
+            or path.name == "test-config.sh"
+            or ".test." in path.name
+            or path.name.endswith("_test.go")
+        )
         text = data.decode("utf-8", "ignore")
         if path.suffix.lower() in IMAGES:
             # Raw metadata can contain author paths. Image bytes are not prose.
