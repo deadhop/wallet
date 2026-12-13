@@ -1,6 +1,7 @@
 """Offline publication check. Run from a checkout, or pass files/directories explicitly."""
 
 import argparse
+import ipaddress
 import os
 import re
 import shutil
@@ -81,6 +82,19 @@ def ocr(images):
             yield path, result.stdout
 
 
+def has_private_ipv6(text):
+    text = re.sub(r"(?i)\bfd00::/8\b", "", text)  # Documented overlay network.
+    for candidate in re.findall(r"(?i)\b(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):[0-9a-f:]+", text):
+        try:
+            address = ipaddress.IPv6Address(candidate)
+        except ValueError:
+            continue
+        # Tor uses this prefix for PROXY circuit identifiers.
+        if not str(address).startswith("fc00:dead:beef:4dad:"):
+            return True
+    return False
+
+
 def problems(text, private, example=False):
     if any(v in text.casefold() for v in private):
         yield "local value"
@@ -92,9 +106,7 @@ def problems(text, private, example=False):
     if LOCAL.search(text.replace(".home.arpa", "") if example else text):
         yield "machine-specific path or name"
     if not example:
-        # Tor's documented PROXY circuit identifier and incomplete example prefixes are not hosts.
-        ipv6 = re.findall(r"(?i)\b(?:f[cd][0-9a-f]{2}|fe80):[0-9a-f:]+", text)
-        if LAN.search(text) or any(x.count(":") >= 3 and not x.startswith("fc00:dead:beef:4dad:") for x in ipv6):
+        if LAN.search(text) or has_private_ipv6(text):
             yield "private address"
         if CREDENTIAL.search(text):
             yield "credential"
