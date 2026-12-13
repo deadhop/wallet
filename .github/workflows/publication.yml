@@ -1,0 +1,21 @@
+name: Publication privacy
+on:
+  push:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install local screenshot reader
+        run: sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr
+      - name: Check tracked files and publication text
+        run: python3 .github/scripts/publication.py --event "$GITHUB_EVENT_PATH"
