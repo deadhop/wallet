@@ -19,6 +19,7 @@ PUBLIC = set(
         "deadhop-payments-startos",
         "js",
         "lnaddr",
+        "qc",
         "relay",
         "server",
         "site",

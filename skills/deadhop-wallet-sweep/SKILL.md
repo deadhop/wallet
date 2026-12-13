@@ -10,11 +10,11 @@ metadata:
 
 A deadhop service is watch-only. When deadhop generated the wallet, its recovery phrase sits on
 the same server in the offline `wallet` container. The sweeper (`deadhop-wallet`,
-https://github.com/deadhop/wallet) is the separate process that spends from it: once the
+https://github.com/deadhop/wallet) is the separate process that spends from it. Once the
 confirmed balance reaches a threshold, it moves the coins to the next unused address of
 another wallet.
 
-Fetch the Markdown docs for details:
+Fetch the Markdown docs for details.
 
 | Topic | Page |
 | --- | --- |
@@ -27,46 +27,51 @@ Fetch the Markdown docs for details:
 
 ## Safety rules
 
-- **The recovery phrase is never shown or requested.** Do not ask the user for it, do not read,
-  print, copy or back up `wallet.mnemonic`, and do not run commands that display it. The
-  sweeper reads it itself, read-only; nothing in this setup needs a human or an agent to see it.
-  If the user pastes a phrase, tell them to treat it as exposed and move the funds.
-- **The destination is set on the host only.** `DEADHOP_WALLET_DESTINATION`, the mode, the
-  threshold and the fee cap come from the environment (the stack's `.env`) and nothing else:
-  not the dashboard, not Nostr. Do not look for, or build, a remote way to change them. The
-  dashboard's sweep policy is a separate stored setting and does not drive this process.
-- **Check the destination before money moves.** It must be the account public key (`xpub…` or
-  `zpub6…`; `tpub`/`vpub` on test networks) of a *different* wallet than the one deadhop
-  generated. Have the user watch it in Sparrow (an xPub / Watch Only Wallet keystore) and
-  compare its first receive address with the cold wallet's own first receive address. They
-  must match: the first sweep goes to the first unused address of that key.
-- **Do not set `DEADHOP_XPUB` for this.** That tells deadhop to receive to the user's own wallet
-  instead; there is then nothing here to sweep, and the sweeper idles.
-- **Whoever can write the PayJoin URI file decides where the whole balance goes.** Keep it on the
-  host and mount it read-only.
+Never show or request the recovery phrase. Do not ask the user for it, do not read, print, copy
+or back up `wallet.mnemonic`, and do not run commands that display it. The sweeper reads it
+itself, read-only, and nothing in this setup needs a human or an agent to see it. If the user
+pastes a phrase, tell them to treat it as exposed and move the funds.
+
+The destination is set on the host only. `DEADHOP_WALLET_DESTINATION`, the mode, the threshold
+and the fee cap come from the environment (the stack's `.env`) and nothing else. Neither the
+dashboard nor Nostr can change them. Do not look for, or build, a remote way to change them. The
+dashboard's sweep policy is a separate stored setting and does not drive this process.
+
+Check the destination before money moves. It must be the account public key (`xpub…` or
+`zpub6…`; `tpub`/`vpub` on test networks) of a *different* wallet than the one deadhop
+generated. Have the user watch it in Sparrow (an xPub / Watch Only Wallet keystore) and compare
+its first receive address with the cold wallet's own first receive address. They must match,
+because the first sweep goes to the first unused address of that key.
+
+Do not set `DEADHOP_XPUB` for this. That tells deadhop to receive to the user's own wallet
+instead. There is then nothing here to sweep, and the sweeper idles.
+
+Whoever can write the PayJoin URI file decides where the whole balance goes. Keep it on the host
+and mount it read-only.
 
 ## Decide with the user
 
-1. **Mode** (`DEADHOP_WALLET_MODE`):
-   - `send` (default): one transaction pays every confirmed coin to the next unused address of
-     the destination. Hands-off; the right choice for cold storage.
-   - `payjoin`: a BIP-78 PayJoin to a receiver the user runs online (a hot wallet or payment
-     server that receives PayJoins, such as BTCPay Server or JoinMarket). The money goes to the
-     receiver's address in its `bitcoin:` URI, not to `DEADHOP_WALLET_DESTINATION`, and every
-     sweep needs a fresh URI. Not hands-off.
-   - `coinjoin`: a joinstr round over one Nostr relay; the coins are consolidated into a premix
-     coin, mixed with equal-amount peers, and the mixed output goes to the destination. Without
-     enough peers nothing leaves, with no fallback.
-2. **Threshold** (`DEADHOP_WALLET_THRESHOLD_SAT`, default 1,000,000, at least 10,000): the
-   confirmed balance that triggers a sweep. Higher means fewer, cheaper sweeps.
-3. **Fee cap** (`DEADHOP_WALLET_MAX_FEE_RATE`, sat/vB, default 20): above it the sweep waits
-   instead of overpaying.
+The mode is `DEADHOP_WALLET_MODE`, one of three:
+
+- `send` (default) pays every confirmed coin to the next unused address of the destination in
+  one transaction. It is hands-off and the right choice for cold storage.
+- `payjoin` makes a BIP-78 PayJoin to a receiver the user runs online (a hot wallet or payment
+  server that receives PayJoins, such as BTCPay Server or JoinMarket). The money goes to the
+  receiver's address in its `bitcoin:` URI. `DEADHOP_WALLET_DESTINATION` is not used, and every
+  sweep needs a fresh URI, so this mode is not hands-off.
+- `coinjoin` runs a joinstr round over one Nostr relay. The coins are consolidated into a
+  premix coin and mixed with equal-amount peers, and the mixed output goes to the destination.
+  Without enough peers nothing leaves, with no fallback.
+
+The threshold (`DEADHOP_WALLET_THRESHOLD_SAT`, default 1,000,000, at least 10,000) is the
+confirmed balance that triggers a sweep. Higher means fewer, cheaper sweeps. The fee cap
+(`DEADHOP_WALLET_MAX_FEE_RATE`, sat/vB, default 20) makes the sweep wait instead of overpaying.
 
 ## Turn it on (deadhop/stack, Docker Compose)
 
 The sweeper is the `sweeper` service in https://github.com/deadhop/stack's `compose.yaml`,
 behind the `sweep` profile. It needs deadhop running there with a generated wallet and
-`DEADHOP_ELECTRUM` set. Add to the stack's `.env`:
+`DEADHOP_ELECTRUM` set. Add these lines to the stack's `.env`.
 
 ```sh
 DEADHOP_WALLET_DESTINATION=zpub6…        # the cold wallet's account key
@@ -86,7 +91,7 @@ Expect `sweeping by send once 2000000 sat are confirmed`. It polls every 5 minut
 ### PayJoin
 
 The user writes the receiver's URI, without an amount, to a file on the host, a fresh one
-before every sweep:
+before every sweep.
 
 ```sh
 mkdir -p payjoin
@@ -103,15 +108,15 @@ services:
       - ./payjoin:/payjoin:ro
 ```
 
-and in `.env`: `DEADHOP_WALLET_MODE=payjoin`, `DEADHOP_WALLET_PAYJOIN_URI_FILE=/payjoin/uri`.
-Optional: `DEADHOP_WALLET_PAYJOIN_CERT_SHA256` to pin a self-hosted receiver, and
-`DEADHOP_WALLET_PROXY=socks5://…` for a `.onion` endpoint. If the receiver fails or proposes a
-transaction that fails a check, the signed original is broadcast instead: an ordinary payment
-to the receiver's address. The URI counts as used either way.
+Then set `DEADHOP_WALLET_MODE=payjoin` and `DEADHOP_WALLET_PAYJOIN_URI_FILE=/payjoin/uri` in
+`.env`. `DEADHOP_WALLET_PAYJOIN_CERT_SHA256` optionally pins a self-hosted receiver, and
+`DEADHOP_WALLET_PROXY=socks5://…` is needed for a `.onion` endpoint. If the receiver fails or
+proposes a transaction that fails a check, the signed original is broadcast instead. That is an
+ordinary payment to the receiver's address. The URI counts as used either way.
 
 ### CoinJoin
 
-In `.env`: `DEADHOP_WALLET_MODE=coinjoin`, `DEADHOP_WALLET_COINJOIN_RELAY=wss://…` (the one relay
+Set these in `.env`: `DEADHOP_WALLET_MODE=coinjoin`, `DEADHOP_WALLET_COINJOIN_RELAY=wss://…` (the one relay
 pools use), `DEADHOP_WALLET_COINJOIN_DENOMINATION_SAT` (default 1,000,000),
 `DEADHOP_WALLET_COINJOIN_PEERS` (default 5, this wallet included), and a threshold of at least
 the denomination plus 500. A round may cost at most joinstr's 15,000 sat.
@@ -124,13 +129,13 @@ docker compose --profile sweep exec sweeper deadhop-wallet status
 ```
 
 A sweep logs `send: moved 96409 sat of 100000 to bc1q… in 7205568a…`. `status` lists recent
-sweeps: time (Unix seconds), mode, amounts, destination address, transaction id, and whether it
+sweeps with the time (Unix seconds), mode, amounts, destination address, transaction id, and whether it
 is confirmed, unconfirmed or abandoned. Have the user check that the cold wallet lists the
 address. `deadhop-wallet once` runs a single poll.
 
 ## Why it waits
 
-It never forces a transaction; it logs the reason and tries again at the next poll.
+It never forces a transaction. It logs the reason and tries again at the next poll.
 
 | Log | Meaning |
 | --- | --- |
@@ -146,12 +151,12 @@ that does not fill spends nothing.
 
 ## Limits of this version
 
-Tell the user before they choose a mode:
+Tell the user these limits before they choose a mode. Only P2WPKH (BIP-84, native SegWit) coins
+are supported. PayJoin is BIP-78 (v1) only, with no BIP-77 directory or OHTTP.
 
-- Only P2WPKH (BIP-84, native SegWit) coins.
-- PayJoin is BIP-78 (v1) only: no BIP-77 directory or OHTTP.
-- CoinJoin follows the joinstr spec, but PSBTs are version 0 and the LSAG recovery phase is not
-  implemented; rounds have only been run between deadhop wallets, not with joinstr's Python or
-  Kotlin clients.
-- The PayJoin and CoinJoin Compose setups have not been run end to end yet; both modes are
-  tested in deadhop/wallet's regtest suite.
+CoinJoin follows the joinstr spec, but PSBTs are version 0 and the LSAG recovery phase is not
+implemented. Rounds have only been run between deadhop wallets. They have not been tried with
+joinstr's Python or Kotlin clients.
+
+The PayJoin and CoinJoin Compose setups have not been run end to end yet. Both modes are tested
+in deadhop/wallet's regtest suite.

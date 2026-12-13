@@ -12,3 +12,7 @@ regtest:
 # Move the shared crates to the newest commit of deadhop/server's main
 update-server-crates:
     cargo update -p deadhop-common -p deadhop-electrum -p deadhop-net -p deadhop-tlspin
+
+# The prose gate CI runs (needs qc: cargo install --locked --git https://github.com/deadhop/qc --tag v0.1.0)
+prose:
+    qc prose
