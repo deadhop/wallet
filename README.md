@@ -7,7 +7,7 @@
 
 # deadhop wallet
 
-The optional sweeper: it moves what a deadhop service received to your cold wallet.
+The optional sweeper. It moves what a deadhop service received to your cold wallet.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/deadhop/wallet/ci.yml?branch=main&style=for-the-badge&label=ci)](https://github.com/deadhop/wallet/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/deadhop/wallet?style=for-the-badge)](LICENSE)
@@ -75,59 +75,66 @@ docker compose --profile sweep up -d --build
 docker compose --profile sweep logs sweeper
 ```
 
-The destination and limits are read from that file only: nobody can change them over Nostr, the
-dashboard included. The full guide: [Sweep to your cold wallet](https://deadhop.run/docs/wallet/sweep.html).
+The destination and limits are read from that file only. Nobody can change them over Nostr, the
+dashboard included. The full guide is [Sweep to your cold wallet](https://deadhop.run/docs/wallet/sweep.html).
 
 ## How it works
 
-- **The phrase:** the offline `wallet` service (`deadhop wallet serve`) generates and keeps the recovery
-  phrase. This process reads the phrase, read-only. It never creates one, so a
-  missing file can never turn into a new, empty wallet.
-- **Startup check:** it refuses to start if the phrase does not belong to the account key the
-  payment service watches (`DEADHOP_XPUB_FILE`).
-- **Finding the coins:** the payment service gives every invoice its own address, and most
-  invoices are never paid, so a gap-limit scan alone would miss funds. The payment service
-  therefore writes its next unused address index to `DEADHOP_INDEX_FILE` after every poll. The
-  wallet scans every address below it, plus `DEADHOP_WALLET_GAP` beyond the last used one.
-- **Before every signature,** whoever built the transaction (this wallet, a PayJoin receiver or
-  CoinJoin peers), the wallet checks three things:
-  - it spends only its own coins, and their values are described correctly;
-  - at least the expected amount reaches the approved scripts: the destination, or for a
-    premix its own change;
-  - it loses no more than the allowed cost: the fee cap for a send or a premix, the Original's
-    fee for a PayJoin, and joinstr's 15,000 sat for a CoinJoin.
-- **Destination and limits:** the destination, mode, threshold and fee cap are read from the
-  environment only. Nothing that decides where money goes can be changed remotely. The sweep
-  policy in the dashboard is a separate, stored setting and does not drive this process.
-- **State:** `sweeper.json` in `DEADHOP_WALLET_STATE_DIR` records the next destination and
-  change index, every PayJoin URI already paid (each is paid once), and the last 100 sweeps.
+The offline `wallet` service (`deadhop wallet serve`) generates and keeps the recovery phrase.
+This process only reads the phrase, read-only. It never creates one, so a missing file can never
+turn into a new, empty wallet. It also refuses to start if the phrase does not belong to the
+account key the payment service watches (`DEADHOP_XPUB_FILE`).
+
+The payment service gives every invoice its own address, and most invoices are never paid, so a
+gap-limit scan alone would miss funds. The payment service therefore writes its next unused
+address index to `DEADHOP_INDEX_FILE` after every poll. The wallet scans every address below
+that index, plus `DEADHOP_WALLET_GAP` beyond the last used one.
+
+Before every signature, whoever built the transaction (this wallet, a PayJoin receiver or
+CoinJoin peers), the wallet checks three things:
+
+1. It spends only its own coins, and their values are described correctly.
+2. At least the expected amount reaches the approved scripts. That is the destination, or for a
+   premix its own change.
+3. It loses no more than the allowed cost. The fee cap applies to a send or a premix, the
+   Original's fee to a PayJoin, and joinstr's 15,000 sat to a CoinJoin.
+
+The destination, mode, threshold and fee cap are read from the environment only. Nothing that
+decides where money goes can be changed remotely. The sweep policy in the dashboard is a
+separate, stored setting and does not drive this process.
+
+The process keeps its state in `sweeper.json` in `DEADHOP_WALLET_STATE_DIR`. The file records the
+next destination and change index, every PayJoin URI already paid (each is paid once), and the
+last 100 sweeps.
 
 ## When something fails
 
-- **Many coins:** at most 400 inputs go into one transaction, largest first, and a coin worth
-  less than the fee of its own input is left alone. The rest is swept by the next poll.
+At most 400 inputs go into one transaction, largest first, and a coin worth less than the fee of
+its own input is left alone. With many coins, the next poll sweeps the rest.
 
-- **Fees above the cap, no fresh PayJoin URI, a CoinJoin round that does not fill:** the
-  balance stays where it is, and the next poll tries again.
-- **PayJoin receiver unreachable, answering with an error, or sending a proposal that fails a
-  check:** the signed Original is broadcast instead. It is an ordinary payment to the
-  receiver's address, and BIP-78 lets the receiver broadcast it too. The URI counts as used
-  either way.
-- **CoinJoin:** a signature is `ALL|ANYONECANPAY` over every output, so whatever set of inputs
-  ends up combined, this wallet's output gets its amount, or the transaction is invalid. An
-  abandoned round spends nothing.
+When fees are above the cap, when there is no fresh PayJoin URI, or when a CoinJoin round does
+not fill, the balance stays where it is and the next poll tries again.
+
+If the PayJoin receiver is unreachable, answers with an error, or sends a proposal that fails a
+check, the signed Original is broadcast instead. It is an ordinary payment to the receiver's
+address, and BIP-78 lets the receiver broadcast it too. The URI counts as used either way.
+
+In a CoinJoin, each signature is `ALL|ANYONECANPAY` over every output. Whatever set of inputs
+ends up combined, this wallet's output gets its amount, or the transaction is invalid. An
+abandoned round spends nothing.
 
 ## Limits of this version
 
-- **joinstr compatibility:** the message flow and field names follow the joinstr spec, but
-  PSBTs are version 0 (the bitcoin library has no version 2), and the LSAG recovery phase is
-  not implemented.
-- **Untested against other implementations:** interoperability with joinstr's Python and
-  Kotlin clients has not been tested. Rounds have only been run between deadhop wallets.
-- **PayJoin version:** PayJoin is BIP-78 (v1) only, with no BIP-77 directory or OHTTP.
-- **Script type:** only P2WPKH (BIP-84) coins.
-- **No CoinJoin fallback:** without enough peers, rounds keep being abandoned. The premix coin
-  stays in the wallet and nothing leaves until a round fills, or you switch the mode.
+The CoinJoin message flow and field names follow the joinstr spec, but PSBTs are version 0 (the
+bitcoin library has no version 2), and the LSAG recovery phase is not implemented.
+Interoperability with joinstr's Python and Kotlin clients has not been tested. Rounds have only
+been run between deadhop wallets.
+
+PayJoin is BIP-78 (v1) only, with no BIP-77 directory or OHTTP. Only P2WPKH (BIP-84) coins are
+supported.
+
+CoinJoin has no fallback. Without enough peers, rounds keep being abandoned. The premix coin
+stays in the wallet and nothing leaves until a round fills, or you switch the mode.
 
 ## Configuration
 
@@ -175,7 +182,7 @@ in [deadhop/site](https://github.com/deadhop/site) under `docs/wallet/`; send do
 
 ## Develop
 
-Requirements: Rust 1.99 and [`just`](https://github.com/casey/just).
+It needs Rust 1.99 and [`just`](https://github.com/casey/just).
 
 ```sh
 just check     # rustfmt, clippy -D warnings, the hermetic tests
