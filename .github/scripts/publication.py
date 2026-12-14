@@ -17,6 +17,7 @@ PUBLIC = set(
         "client-py",
         "client-rs",
         "deadhop-payments-startos",
+        "deadhop-lnaddr-startos",
         "js",
         "lnaddr",
         "qc",
